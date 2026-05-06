@@ -31,7 +31,9 @@ public class FlashSaleRedisManager {
     public Long tryOrder(Long userId, Long flashSaleProductId) {
         String stockKey = "flashsale:stock:" + flashSaleProductId;
         // Includes date in key to naturally reset limits for different sale days
-        String userKey = "flashsale:user_ordered:" + userId + ":" + flashSaleProductId + ":" + LocalDate.now();
+        //String userKey = "flashsale:user_ordered:" + userId + ":" + flashSaleProductId + ":" + LocalDate.now();
+        //Ràng buộc bắt buộc: Mỗi user chỉ được mua 1 sản phẩm flash sale trong 1 ngày
+        String userKey = "flashsale:user_ordered:" + userId + ":" + LocalDate.now();
 
         return redisTemplate.execute(stockScript, List.of(stockKey, userKey));
     }

@@ -1,11 +1,14 @@
 package com.core.kenny.demo.flashsaledemo.service;
 
+import com.core.kenny.demo.flashsaledemo.entity.FlashSaleProduct;
 import com.core.kenny.demo.flashsaledemo.exception.BusinessException;
 import com.core.kenny.demo.flashsaledemo.kafka.event.OrderEvent;
 import com.core.kenny.demo.flashsaledemo.kafka.producer.OrderEventProducer;
 import com.core.kenny.demo.flashsaledemo.redis.FlashSaleRedisManager;
+import com.core.kenny.demo.flashsaledemo.repository.FlashSaleProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -21,6 +24,7 @@ public class FlashSaleService {
 
     private final OrderEventProducer producer;
     private final FlashSaleRedisManager redisManager;
+    private final FlashSaleProductRepository flashSaleProductRepository;
 
     /**
      * Processes a purchase request using a non-blocking Redis-first approach.
@@ -68,5 +72,14 @@ public class FlashSaleService {
             log.warn("Purchase denied: Product {} is out of stock.", productId);
             throw new BusinessException("Product is out of stock.");
         }
+    }
+
+    /**
+     * Cache product details to avoid redundant lookups for every Kafka message.
+     */
+    @Cacheable(value = "products", key = "#productId", unless = "#result == null")
+    public FlashSaleProduct getProductInfo(Long productId) {
+        return flashSaleProductRepository.findById(productId)
+                .orElseThrow(() -> new RuntimeException("Flash sale product not found"));
     }
 }

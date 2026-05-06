@@ -2,6 +2,8 @@ package com.core.kenny.demo.flashsaledemo.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
@@ -14,7 +16,9 @@ import java.time.LocalDateTime;
 @Setter
 @Builder @NoArgsConstructor
 @AllArgsConstructor
-public class Outbox {
+public class Outbox implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

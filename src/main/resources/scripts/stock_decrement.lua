@@ -1,5 +1,7 @@
 -- KEYS[1]: stock key (flashsale:stock:productId)
--- KEYS[2]: user order key (flashsale:user_ordered:userId:productId:date)
+-- KEYS[2]: user order key (flashsale:user_ordered:userId:date)
+-- Ràng buộc bắt buộc: Mỗi user chỉ được mua 1 sản phẩm flash sale trong 1 ngày
+-- X -> KEYS[2]: user order key (flashsale:user_ordered:userId:productId:date)
 
 -- 1. Check if the product exists in the Redis system
 local isStockExist = redis.call('exists', KEYS[1])

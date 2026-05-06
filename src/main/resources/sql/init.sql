@@ -64,15 +64,24 @@ CREATE TABLE `orders` (
                           `status` enum('SUCCESS','FAILED') DEFAULT 'SUCCESS' COMMENT 'Order status',
                           `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
                           PRIMARY KEY (`id`,`sale_date`),
-                          UNIQUE KEY `unique_user_buy_per_day` (`user_id`,`sale_date`) COMMENT 'Ensures a user buys only one flash sale item per day',
+                          -- UNIQUE KEY `unique_user_product_day` (`user_id`,`sale_date`),
                           KEY `idx_user_id` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Records successful flash sale transactions'
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Records successful flash sale transactions'
 PARTITION BY RANGE COLUMNS(sale_date) (
     PARTITION p20260503 VALUES LESS THAN ('2026-05-04'),
     PARTITION p20260504 VALUES LESS THAN ('2026-05-05'),
     PARTITION p20260505 VALUES LESS THAN ('2026-05-06'),
     PARTITION p_future VALUES LESS THAN (MAXVALUE)
 );
+
+ALTER TABLE orders REORGANIZE PARTITION p_future INTO (
+    PARTITION p20260506 VALUES LESS THAN ('2026-05-07'),
+    PARTITION p20260507 VALUES LESS THAN ('2026-05-08'),
+    PARTITION p20260508 VALUES LESS THAN ('2026-05-09'),
+    PARTITION p20260509 VALUES LESS THAN ('2026-05-10'),
+    PARTITION p20260510 VALUES LESS THAN ('2026-05-11'),
+    PARTITION p_future VALUES LESS THAN (MAXVALUE)
+    );
 
 -- 6. Outbox Table: Transactional Outbox Pattern for reliable messaging
 CREATE TABLE `outbox` (

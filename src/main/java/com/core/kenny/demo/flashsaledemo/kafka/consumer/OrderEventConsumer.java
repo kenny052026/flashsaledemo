@@ -9,10 +9,13 @@ import com.core.kenny.demo.flashsaledemo.redis.FlashSaleRedisManager;
 import com.core.kenny.demo.flashsaledemo.repository.FlashSaleProductRepository;
 import com.core.kenny.demo.flashsaledemo.repository.OrderRepository;
 import com.core.kenny.demo.flashsaledemo.repository.UserRepository;
+import com.core.kenny.demo.flashsaledemo.service.FlashSaleService;
+import com.core.kenny.demo.flashsaledemo.service.OrderProcessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,73 +32,44 @@ import java.time.LocalDate;
 @Slf4j
 @ConditionalOnProperty(prefix = "app.features", name = "consumer", havingValue = "true")
 public class OrderEventConsumer {
-    private final UserRepository userRepository;
     private final OrderRepository orderRepository;
-    private final FlashSaleProductRepository flashSaleProductRepository;
     private final FlashSaleRedisManager flashSaleRedisManager;
+    private final OrderProcessor orderProcessor;
 
-    @Transactional
     @KafkaListener(topics = "flash_sale_orders", groupId = "flashsale-group")
     public void consume(OrderEvent event) {
         log.info("Processing order for User: {} - Product: {}", event.getUserId(), event.getProductId());
 
         try {
-            // 1. Idempotency Check: Prevent duplicate orders if Kafka retries the message
+            // Step 1: Check idempotency OUTSIDE transaction to save DB resources
             if (orderRepository.existsByUserIdAndFlashSaleProductId(event.getUserId(), event.getProductId())) {
-                flashSaleRedisManager.rollbackRedisStock(event.getUserId(), event.getProductId(), false);
-                log.warn("Duplicate order detected: User {} - Product {}", event.getUserId(), event.getProductId());
+                handleDuplicate(event, false);
                 return;
             }
 
-            // 2. Lock User for balance update (Pessimistic Locking to ensure data integrity)
-            User user = userRepository.findByIdWithLock(event.getUserId())
-                    .orElseThrow(() -> new BusinessException("User not found"));
+            // Step 2: Delegate the business logic to a Transactional method
+            orderProcessor.process(event);
 
-            // 3. Retrieve Product info (cached to reduce DB pressure)
-            FlashSaleProduct flashSaleProduct = getProductInfo(event.getProductId());
-            BigDecimal salePrice = flashSaleProduct.getFlashPrice();
-
-            // 4. Double-check balance against actual DB value
-            if (user.getBalance().compareTo(salePrice) < 0) {
-                flashSaleRedisManager.rollbackRedisStock(event.getUserId(), event.getProductId(), true);
-                log.error("User không đủ tiền");
-                return;
-            }
-
-            // 5. Decrement DB stock (Atomic update to ensure stock doesn't go below zero)
-            int updatedRows = flashSaleProductRepository.decreaseStock(event.getProductId());
-            if (updatedRows > 0) {
-                // 6. Thực thi trừ tiền và tạo đơn hàng
-                user.setBalance(user.getBalance().subtract(salePrice));
-                userRepository.save(user);
-
-                Order order = Order.builder()
-                        .userId(event.getUserId())
-                        .flashSaleProductId(event.getProductId())
-                        .campaignId(flashSaleProduct.getCampaign().getId())
-                        .amount(salePrice)
-                        .status(Order.OrderStatus.SUCCESS)
-                        .saleDate(LocalDate.now())
-                        .build();
-
-                orderRepository.save(order);
-                log.info(">>> Order successfully created! Order ID: {}", order.getId());
-            } else {
-                log.error(">>> Database stock exhausted for product: {}", event.getProductId());
-            }
+        } catch (DataIntegrityViolationException e) {
+            log.warn("DB Idempotency triggered for User {}", event.getUserId());
+            handleDuplicate(event, false);
+        } catch (BusinessException e) {
+            log.error("Business error: {}", e.getMessage());
+            // No retry for business logic failure (e.g., insufficient balance)
         } catch (Exception e) {
-            log.error(">>> Order processing error: {}", e.getMessage(), e);
-            // Re-throwing allows Kafka to retry the message based on your retry policy
-            throw e;
+            log.error("Technical error, triggering Kafka retry", e);
+            throw e; // Rethrow for Kafka retry
         }
     }
 
     /**
-     * Cache product details to avoid redundant lookups for every Kafka message.
+     * Handles stock rollbacks in Redis when a duplicate is found or processing fails.
+     *
+     * @param event The order event details.
+     * @param rollbackUserStock If true, increments Redis stock. If false, only clears the user's purchase status.
      */
-    @Cacheable(value = "products", key = "#productId", unless = "#result == null")
-    public FlashSaleProduct getProductInfo(Long productId) {
-        return flashSaleProductRepository.findById(productId)
-                .orElseThrow(() -> new RuntimeException("Flash sale product not found"));
+    private void handleDuplicate(OrderEvent event, boolean rollbackUserStock) {
+        flashSaleRedisManager.rollbackRedisStock(event.getUserId(), event.getProductId(), rollbackUserStock);
+        log.warn("Duplicate/Error handled for User {} - Product {}", event.getUserId(), event.getProductId());
     }
 }
