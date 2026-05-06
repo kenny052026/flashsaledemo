@@ -1,0 +1,61 @@
+app:
+  features:
+    preloader: true
+    consumer: true
+    scheduler: true
+
+spring:
+  application:
+    name: flashsaledemo
+
+  # MySQL Configuration
+  datasource:
+    url: jdbc:mysql://localhost:3306/flashsale_demo?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: 12345678
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # Redis Configuration for Session and Cache
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  session:
+    store-type: redis
+
+  # Kafka Configuration for Asynchronous Order Processing
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: flash-sale-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Use JsonDeserializer to automatically map messages to Java Objects
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring:
+          json:
+            # Grant the deserializer trust for the OrderEvent class within your packages
+            trusted:
+              packages: "com.core.kenny.demo.flashsaledemo.kafka.event,com.core.kenny.demo.flashsaledemo.*"
+
+    producer:
+      # Max retry attempts
+      retries: 3
+      properties:
+        # Wait time between retries
+        retry.backoff.ms: 100
+        # Enable Idempotence to prevent duplicate messages during retries
+        enable.idempotence: true
+        # Limit the number of unacknowledged requests per connection
+        max.in.flight.requests.per.connection: 5
+        # Total time allowed for the entire delivery process including retries
+        delivery.timeout.ms: 120000
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  jpa:
+    hibernate:
+      # Use 'validate' to ensure the database schema matches entities without altering them
+      ddl-auto: validate
+    show-sql: true
