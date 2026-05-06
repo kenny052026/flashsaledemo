@@ -29,10 +29,19 @@ public class OutboxWorker {
     private final ObjectMapper objectMapper;
 
     /**
-     * Periodically processes pending messages. 
-     * Uses fixedDelay to ensure the next run starts only after the previous one finishes.
+     * [FUTURE CAPABILITY] Transactional Outbox Relay.
+     *
+     * This scheduler is currently disabled (commented out) because the system
+     * is using a direct-to-Kafka approach for lower latency during the initial phase.
+     *
+     * PURPOSE WHEN ENABLED:
+     * 1. Guarantees "At-Least-Once" delivery to Kafka even if the broker is down.
+     * 2. Solves the Distributed Transaction problem between DB and Message Broker.
+     * 3. Uses 'fixedDelay' to prevent overlapping executions and handle backpressure.
+     *
+     * ACTIVATE: Uncomment @Scheduled to switch from "Best-Effort" to "Guaranteed" delivery.
      */
-    @Scheduled(fixedDelay = 1000)
+//    @Scheduled(fixedDelay = 1000)
     @Transactional
     public void processOutbox() {
         // Fetch a small batch to keep transactions short
